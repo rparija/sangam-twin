@@ -1,0 +1,7 @@
+month,metric,value,unit,provenance,retrieved_on,page,source_url,definition
+2026-06,import_port_dwell,59.5,hours,OBSERVED_PUBLIC,2026-12-15,42,https://nldsl.in/Uploads/image/492imguf_LDBAnalytics-MinistryReport-Jun26.pdf,JNPA import lifecycle overall port dwell across truck and train
+2026-07,import_port_dwell,42.7,hours,OBSERVED_PUBLIC,2026-12-15,41,https://nldsl.in/Uploads/image/496imguf_ldb-analytics-ministry-report-jul26.pdf,JNPA import lifecycle overall port dwell across truck and train
+2026-08,import_port_dwell,35.0,hours,OBSERVED_PUBLIC,2026-12-15,42,https://nldsl.in/Uploads/image/499imguf_LDBAnalytics-MinistryReport-Aug26.pdf,JNPA import lifecycle overall port dwell across truck and train
+2026-06,port_to_cfs_transit,2.8,hours,OBSERVED_PUBLIC,2026-12-15,42,https://nldsl.in/Uploads/image/492imguf_LDBAnalytics-MinistryReport-Jun26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
+2026-07,port_to_cfs_transit,3.3,hours,OBSERVED_PUBLIC,2026-12-15,41,https://nldsl.in/Uploads/image/496imguf_ldb-analytics-ministry-report-jul26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
+2026-08,port_to_cfs_transit,2.9,hours,OBSERVED_PUBLIC,2026-12-15,42,https://nldsl.in/Uploads/image/499imguf_LDBAnalytics-MinistryReport-Aug26.pdf,JNPA import lifecycle port-to-CFS transit aggregate

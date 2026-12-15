@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: sangam
+      POSTGRES_USER: sangam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U sangam -d sangam']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  simulation:
+    build:
+      context: .
+      dockerfile: deploy/Simulation.Dockerfile
+    environment:
+      SIM_BIND: 0.0.0.0
+  backend:
+    build: backend
+    environment:
+      SIM_URL: http://simulation:8000
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sangam
+      SPRING_DATASOURCE_USERNAME: sangam
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      simulation:
+        condition: service_started
+  web:
+    build: web
+    ports:
+      - '127.0.0.1:5173:80'
+    depends_on: [backend]
+volumes:
+  postgres-data:

@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: sangam-judge-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Demo.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: 'off'
