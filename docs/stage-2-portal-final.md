@@ -42,4 +42,48 @@ All 60 policy executions recorded **zero violations of the constraints implement
 
 ## Supporting evidence
 
-Attach only [`jnpa-d186fd99873b956c.zip`](../out/jnpa-d186fd99873b956c.zip). The ZIP contains the matching `results.json`, `results.csv`, `comparison.html`, and `portal-results.md`.
+Paste each URL into a separate **Source (URL Link)** field and its text into **Comments**.
+
+| Evidence | Source (URL Link) | Comments |
+| --- | --- | --- |
+| Live demo | https://sangam-judge-demo.onrender.com/ | Public SANGAM demo verified in Chrome Incognito. Start the conventional plan, trigger the shortage, generate and execute recovery, then compare all three policies at hour 24. The first load may take about a minute. The demo generates exploratory exports. |
+| JNPA incident | https://www.pib.gov.in/PressReleasePage.aspx?PRID=2264338&lang=2&reg=48 | Government account of the May 2026 JNPA trailer-driver shortage and recovery measures. The release describes the incident. |
+| Calibration source | https://nldsl.in/our_services.aspx?mpgid=10&pgid1=11&pgidtrail=71 | Official NLDSL index for the June–August 2026 LDB reports. June and July port-to-CFS aggregates informed calibration. August provided a single aggregate check. |
+| Backup walkthrough | https://sangam-judge-demo.onrender.com/evidence/SANGAM-hosted-demo-walkthrough.mp4 | 53-second Incognito walkthrough showing the shortage, recovery plan, hour-24 results, three-policy comparison, and chart export. The on-screen comparison uses three exploratory seeds, and its run IDs and figures differ from the frozen submission run. |
+| Frozen submission evidence | https://sangam-judge-demo.onrender.com/evidence/jnpa-d186fd99873b956c.zip | Frozen run jnpa-d186fd99873b956c. The ZIP includes matching JSON, CSV, a comparison chart, and portal results text for ten paired seeds at each shortage severity. Use this bundle for the submission figures. |
+
+## Copy-ready portal answers
+
+### Solution title
+
+SANGAM — JNPA Trailer-Shortage Recovery Digital Twin
+
+### Problem statement
+
+In May 2026, the Ministry of Ports, Shipping and Waterways reported that a trailer-driver shortage at Jawaharlal Nehru Port Authority (JNPA) delayed evacuation of about 25,000 import containers. SANGAM tests recovery decisions in a representative 40-container simulation using synthetic containers, appointments, crews and rail events. The incident motivates the scenario. The experiment uses its own workload and event history.
+
+Ready cargo can remain in the yard when pickup slots, trailer crews, gate capacity and eligible rail departures fall out of sync. SANGAM compares conventional operating rules, independent optimization and joint recovery planning under identical shortages. It helps operators evaluate how a recovery plan affects container throughput, truck waiting and empty travel before committing to it.
+
+### Expected benefits
+
+The prototype targets faster evacuation and shorter truck waiting through hour 24. The figures below give the conventional baseline and the achieved joint-planning benchmark for each simulated shortage in frozen run jnpa-d186fd99873b956c.
+
+- **Containers evacuated by hour 24.** With three crews unavailable, 31.20 → 35.30 containers per workload (+13.1%). With four unavailable, 29.80 → 33.10 (+11.1%).
+- **Mean truck wait for served road moves by hour 24.** With three crews unavailable, 478.98 → 401.96 minutes (−16.1%). With four unavailable, 559.30 → 449.06 minutes (−19.7%).
+- **Empty-travel trade-off.** Over the same 24 hours, modeled total empty travel rose from 248.00 to 268.50 km (+8.3%) and from 223.90 to 248.00 km (+10.8%), respectively.
+
+These are means from ten matched synthetic workloads of 40 containers per severity. Each policy uses the same seed, initial workload and shortage severity. Truck wait runs from modeled dispatch readiness to gate service start for served moves. Published LDB data informed aggregate port-to-CFS travel times. Container events, appointments, crews and rail decisions are synthetic.
+
+A future operational pilot would measure a conventional baseline from comparable shortage days using authorized event records. Proposed evaluation targets, subject to agreement with the operator, are a 5-percentage-point gain in the share of planned containers evacuated within 24 hours of a recorded shortage and a 10% reduction in mean dispatch-to-gate waiting minutes for served trucks. Track unserved pickups and total empty kilometers alongside those targets, with empty kilometers per evacuation at or below the measured baseline as a proposed guardrail. Compare episodes with similar demand and shortage severity. These thresholds are proposals for pilot design.
+
+### Innovation & sectoral fit
+
+SANGAM evaluates feasible recovery actions together across pickup timing, crews, gates, holding capacity, and eligible rail departures. The Stage 2 experiment compares this joint plan with conventional rules and independent optimization using matched port-to-CFS workloads. Joint planning cleared more containers at both severities. The independent policy used fewer empty kilometers per evacuation.
+
+### Solution design & architecture
+
+The browser demo runs a Python simulation with CP-SAT recovery planning. It starts with conventional operations, applies the shortage at simulated hour 2, and lets the operator request and execute a recovery plan at hour 5. The run continues through hour 24 and displays all three policies with matching export links. When CP-SAT returns UNKNOWN, the model uses a deterministic, feasibility-checked greedy plan. Live event ingestion, prediction and formal approval are proposed extensions.
+
+### Data & prototype feasibility
+
+The experiment uses synthetic records and ten paired workloads of 40 containers for each shortage severity. June and July public LDB port-to-CFS aggregates informed the travel-time parameter. The single August check compared 2.9 published hours with conventional simulated means of 3.023 and 3.002 hours. The fixed-cohort yard-time measure covers all 40 workload containers through departure or hour 24. All 60 policy executions recorded zero violations of the constraints implemented in the model. Use frozen evidence run jnpa-d186fd99873b956c for the submission figures.

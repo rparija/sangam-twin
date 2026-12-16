@@ -14,6 +14,11 @@ from .experiment import LABEL, chart, compare, csv_results
 from .model import HORIZON, RECOVERY_START, SHORTAGE_START, Twin
 
 WEB_ROOT = (Path(__file__).resolve().parent.parent / 'web' / 'dist').resolve()
+EVIDENCE_ROOT = Path(__file__).resolve().parent.parent / 'public-evidence'
+EVIDENCE_FILES = {
+    '/evidence/SANGAM-hosted-demo-walkthrough.mp4': ('SANGAM-hosted-demo-walkthrough.mp4', 'video/mp4'),
+    '/evidence/jnpa-d186fd99873b956c.zip': ('jnpa-d186fd99873b956c.zip', 'application/zip'),
+}
 SIMULATION_SLOT = BoundedSemaphore(1)
 
 
@@ -42,17 +47,37 @@ def evidence(seed, size, severity):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def respond(self, data, content_type='application/json; charset=utf-8', status=200):
-        payload = (json.dumps(data) if content_type.startswith('application/json') else data).encode()
+    def respond(self, data, content_type='application/json; charset=utf-8', status=200, filename=None):
+        payload = data if isinstance(data, bytes) else (
+            json.dumps(data) if content_type.startswith('application/json') else data
+        ).encode()
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(payload)))
+        if filename is not None:
+            self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
         self.end_headers()
-        self.wfile.write(payload)
+        if self.command != 'HEAD':
+            self.wfile.write(payload)
+
+    def do_HEAD(self):
+        if urlsplit(self.path).path in EVIDENCE_FILES:
+            self.do_GET()
+        else:
+            self.send_error(405)
 
     def do_GET(self):
         target = urlsplit(self.path)
         args = parse_qs(target.query)
+        if target.path in EVIDENCE_FILES:
+            filename, content_type = EVIDENCE_FILES[target.path]
+            try:
+                payload = (EVIDENCE_ROOT / filename).read_bytes()
+            except FileNotFoundError:
+                self.respond({'error': 'Evidence file unavailable'}, status=404)
+            else:
+                self.respond(payload, content_type, filename=filename if content_type == 'application/zip' else None)
+            return
         if target.path == '/' or target.path.startswith('/assets/'):
             asset = (WEB_ROOT / ('index.html' if target.path == '/' else target.path[1:])).resolve()
             if asset.is_relative_to(WEB_ROOT) and asset.is_file():

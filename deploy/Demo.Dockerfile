@@ -16,6 +16,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY twin twin
 COPY data/ data/
+COPY public-evidence/ public-evidence/
 COPY --from=dashboard /build/dist web/dist
 USER 65534
 EXPOSE 8000
