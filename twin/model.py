@@ -12,12 +12,24 @@ MINUTES = 30
 YARD_SLOTS = 60
 HOLDING_SLOTS = 5
 GATES = 2
+CREWS = 6
 RAIL_CAPACITY = 4
+RAIL_DEPARTURES = (12, 20, 28, 36, 44)
 HORIZON = 48
 SHORTAGE_START = 4
+SHORTAGE_END = 26
 RECOVERY_START = 10
 WINDOW = 2
+LOOKAHEAD = 10
+BOOKING_SPAN = 40
+# Planning priorities. A move is worth BASE plus the delay cost avoided by making it now instead of
+# after the planning window. Missing a booked window costs MISS. Lateness cost grows with the square of
+# lateness, so a truck AGEING_HOURS late outranks one protected booking and cannot be postponed forever.
+BASE = 100_000
+MISS = 100_000
+AGEING_HOURS = 6
 CFS_TRANSIT_TICKS = fit_route_ticks(ingest())
+POLICY_CODES = ('A', 'B', 'C', 'G')
 
 
 @dataclass(frozen=True)
@@ -45,6 +57,8 @@ class Move:
 
 
 def workload(seed, size):
+    """Seeded synthetic day. Pickups are booked evenly across BOOKING_SPAN ticks, so the default
+    40 containers ask for 87.5% of six-crew road capacity. Rail bookings never exceed a train."""
     if not 1 <= size <= YARD_SLOTS:
         raise ValueError(f'Container count must be between 1 and {YARD_SLOTS}')
     rng = Random(seed)
@@ -52,17 +66,20 @@ def workload(seed, size):
     for i in range(size):
         arrival = rng.randrange(7)
         ready = arrival + rng.randrange(1, 5)
-        appointment = max(ready, 3 + i // 2)
+        appointment = max(ready, 3 + (i * BOOKING_SPAN) // size)
         result.append(Container(i, arrival, ready, appointment, max(arrival, appointment - 2),
-                                rng.randrange(2), i % 4 == 0, 12 if i % 8 == 0 else 20))
+                                rng.randrange(2), i % 4 == 0, RAIL_DEPARTURES[(i // 4) % 4]))
     return tuple(result)
 
 
 class Twin:
-    def __init__(self, seed=1444, size=40, severity=4, policy='A', scenario_source=workload):
-        if policy not in ('A', 'B', 'C') or not 0 <= severity <= 5:
-            raise ValueError('Invalid policy or severity (0–5)')
+    def __init__(self, seed=1444, size=40, severity=4, policy='A', scenario_source=workload,
+                 protect_bookings=True, ageing_hours=AGEING_HOURS):
+        if policy not in POLICY_CODES or not 0 <= severity < CREWS:
+            raise ValueError(f'Invalid policy or severity (0–{CREWS - 1})')
         self.seed, self.size, self.severity, self.policy = seed, size, severity, policy
+        self.miss = MISS if protect_bookings else 0
+        self.age = round(BASE / (LOOKAHEAD * (4 * ageing_hours + LOOKAHEAD)))
         self.containers = scenario_source(seed, size)
         self.tick = 0
         self.executed = {}
@@ -76,11 +93,14 @@ class Twin:
         self.violations = 0
 
     def pair_available(self, move, end):
-        for t in range(move.tick, end):
-            if SHORTAGE_START <= self.tick and SHORTAGE_START <= t < 26 and (move.trailer >= 6 - self.severity or
-                                              move.driver >= 6 - self.severity):
-                return False
-        return True
+        """Crews at or above the cut are off new assignments from SHORTAGE_START to SHORTAGE_END.
+        Moves already under way finish. The shortage is unknown before it starts."""
+        if self.tick < SHORTAGE_START:
+            return True
+        cut = CREWS - self.severity
+        if move.trailer < cut and move.driver < cut:
+            return True
+        return not (move.tick < SHORTAGE_END and end > SHORTAGE_START)
 
     def duration(self, move):
         c = self.containers[move.container]
@@ -89,10 +109,14 @@ class Twin:
     def requested(self, move):
         return self.containers[move.container].rail_due if move.rail else self.containers[move.container].appointment
 
+    def delay_cost(self, c, tick, rail):
+        late = max(0, tick - (c.rail_due if rail else c.appointment + WINDOW))
+        return self.miss * (late > 0) + 55 * late + self.age * late * late + 12 * (tick - c.arrival)
+
     def weight(self, move):
         c = self.containers[move.container]
-        tardiness = max(0, move.tick - (c.rail_due if move.rail else c.appointment + WINDOW))
-        return 100_000 - 55 * tardiness - 12 * (move.tick - c.arrival) - (0 if move.rail else self.empty_km(move))
+        avoided = self.delay_cost(c, self.tick + LOOKAHEAD, move.rail) - self.delay_cost(c, move.tick, move.rail)
+        return BASE + avoided - (0 if move.rail else self.empty_km(move))
 
     def empty_km(self, move):
         return 8 + 5 * abs(move.trailer % 2 - self.containers[move.container].cfs)
@@ -103,9 +127,15 @@ class Twin:
             return False
         if move.rail:
             # Compatible inland lane and modeled handling agreement are encoded by rail eligibility.
-            return c.rail_eligible and move.tick in (12, 20, 28, 36, 44) and move.tick >= c.rail_due and c.ready < move.tick
-        end = move.tick + self.duration(move)
-        return (move.tick >= c.inbound and end <= HORIZON and self.pair_available(move, end))
+            return c.rail_eligible and move.tick in RAIL_DEPARTURES and move.tick >= c.rail_due and c.ready < move.tick
+        if c.rail_eligible and move.tick <= c.rail_due:
+            # Rail-booked cargo is trucked only after its booked train has left without it.
+            return False
+        # A road move may leave the gate at any tick before the cutoff and finish its trip after it.
+        return move.tick >= c.inbound and self.pair_available(move, move.tick + self.duration(move))
+
+    def booked_mode(self, move):
+        return move.rail == self.containers[move.container].rail_eligible
 
     def resources(self, move):
         c = self.containers[move.container]
@@ -130,10 +160,10 @@ class Twin:
         for c in self.containers:
             if c.id in self.executed:
                 continue
-            for t in range(max(self.tick, c.ready), min(self.tick + 10, HORIZON)):
+            for t in range(max(self.tick, c.ready), min(self.tick + LOOKAHEAD, HORIZON)):
                 if self.static_feasible(move := Move(c.id, t)):
                     result.append(move)
-                for trailer in range(6):
+                for trailer in range(CREWS):
                     # This synthetic fleet models six compatible trailer/driver crews.
                     move = Move(c.id, t, trailer, trailer)
                     if self.static_feasible(move):
@@ -156,28 +186,32 @@ class Twin:
         return selected
 
     def plan(self):
-        from .optimizer import joint
+        from .optimizer import joint, rule_order
 
         options = self.candidates()
         if self.policy == 'A':
-            # Fixed FCFS appointments and fixed crews. After a missed window retry reactively.
-            options = [m for m in options if m.tick >= self.requested(m) and
-                       (m.rail or m.trailer == m.container % 6)]
-            selected = self.greedy(sorted(options, key=lambda m: (m.tick, m.container, not m.rail)))
+            # Conventional dispatch: booked mode, no service before the booked time, first come
+            # first served, and the first free crew takes the job.
+            options = [m for m in options if self.booked_mode(m) and m.tick >= self.requested(m)]
+            selected = self.greedy(sorted(options, key=lambda m: (m.tick, m.container, m.trailer)))
             self.solver_status = 'FCFS'
-        elif self.policy == 'B':
-            # Allocation prefers the CFS-side depot. Scheduling/dispatch then consume these choices.
-            # A failed local assignment waits for the next run, with no search across alternatives.
-            preferred = {}
-            for m in options:
-                if not m.rail:
-                    c = self.containers[m.container]
-                    cost = (self.empty_km(m), abs(m.trailer - (c.id % 6)), m.trailer)
-                    preferred[m.container] = min(cost, preferred.get(m.container, cost))
-            selected = self.greedy(sorted((m for m in options if m.rail or m.trailer == preferred[m.container][-1]),
-                                          key=lambda m: (m.tick != self.requested(m), m.tick, m.container, not m.rail)))
-            self.solver_status = 'independent allocation, appointment and dispatch'
+        elif self.policy == 'G':
+            # Ablation: SANGAM's decision space with the priority rule only, no solver.
+            selected = self.greedy(rule_order(self, options))
+            self.solver_status = 'priority rule'
         else:
+            if self.policy == 'B':
+                # Independent modules. The fleet module fixes one crew per road job by lowest empty
+                # distance; the appointment module then optimizes timing around that choice. Mode stays
+                # as booked. Neither module revises the other.
+                preferred = {}
+                for m in options:
+                    if not m.rail and self.booked_mode(m):
+                        c = self.containers[m.container]
+                        cost = (self.empty_km(m), abs(m.trailer - (c.id % CREWS)), m.trailer)
+                        preferred[m.container] = min(cost, preferred.get(m.container, cost))
+                options = [m for m in options if self.booked_mode(m) and
+                           (m.rail or m.trailer == preferred[m.container][-1])]
             start = perf_counter()
             selected, self.solver_status = joint(self, options)
             self.solver_ms += (perf_counter() - start) * 1000
@@ -201,18 +235,30 @@ class Twin:
             raise RuntimeError('Holding area capacity exceeded')
         self.entered.update({i: self.tick for i in self.holding if i not in self.entered})
         self.tick += 1
+        trucks = [c for c in self.containers if not c.rail_eligible]
+        waiting = [self.tick - c.inbound for c in trucks if c.id not in self.executed and c.inbound < self.tick]
         row = {'tick': self.tick, 'backlog': self.metrics()['backlog'], 'holding': len(self.holding),
-               'departures': len(permitted)}
+               'departures': len(permitted),
+               'on_time': sum(c.id in self.executed and self.executed[c.id].tick <= c.appointment + WINDOW for c in trucks),
+               'longest_waiting_minutes': max(waiting, default=0) * MINUTES}
         self.history.append(row)
 
     def metrics(self):
         executed = self.executed
         road = [m for m in executed.values() if not m.rail]
         arrived = [c for c in self.containers if c.arrival < self.tick]
+        # Fixed truck cohort: every road-booked pickup whose truck was ready before the cutoff.
+        trucks = [c for c in self.containers if not c.rail_eligible and c.inbound < self.tick]
+        closed = [c for c in trucks if c.appointment + WINDOW < self.tick]
+
         def avg(values):
             values = list(values)
             return round(mean(values), 2) if values else None
 
+        def waited(c):
+            return ((executed[c.id].tick if c.id in executed else self.tick) - c.inbound) * MINUTES
+
+        missed = sum(c.id not in executed or executed[c.id].tick > c.appointment + WINDOW for c in closed)
         empty_km = sum(self.empty_km(m) for m in road)
         return {
             'evacuated': len(executed), 'backlog': len(arrived) - len(executed),
@@ -222,12 +268,14 @@ class Twin:
                 ((executed[c.id].tick + 1 if c.id in executed else self.tick) - c.arrival) / 2
                 for c in arrived
             ) / self.size,
+            'truck_wait_cohort_minutes': avg(waited(c) for c in trucks),
+            'longest_truck_wait_minutes': max((waited(c) for c in trucks), default=None),
             'truck_wait_minutes': avg((m.tick - self.containers[m.container].inbound) * MINUTES for m in road),
             'truck_turnaround_minutes': avg((m.tick + 1 - self.containers[m.container].inbound) * MINUTES for m in road),
             'port_to_cfs_hours': avg((self.duration(m) - 1) / 2 for m in road
                                      if not self.containers[m.container].rail_eligible),
-            'missed_pickups': sum(not c.rail_eligible and c.appointment + WINDOW < self.tick and
-                                  (c.id not in executed or executed[c.id].tick > c.appointment + WINDOW) for c in arrived),
+            'missed_pickups': missed,
+            'on_time_pickups_pct': round(100 * (len(closed) - missed) / len(closed), 2) if closed else None,
             'missed_rail': sum(c.rail_eligible and c.rail_due < self.tick and
                                (c.id not in executed or not executed[c.id].rail or executed[c.id].tick > c.rail_due) for c in arrived),
             'empty_km': empty_km, 'empty_km_per_evacuation': empty_km / len(executed) if executed else None,

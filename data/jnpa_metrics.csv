@@ -5,3 +5,6 @@ month,metric,value,unit,provenance,retrieved_on,page,source_url,definition
 2026-06,port_to_cfs_transit,2.8,hours,OBSERVED_PUBLIC,2026-12-15,42,https://nldsl.in/Uploads/image/492imguf_LDBAnalytics-MinistryReport-Jun26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
 2026-07,port_to_cfs_transit,3.3,hours,OBSERVED_PUBLIC,2026-12-15,41,https://nldsl.in/Uploads/image/496imguf_ldb-analytics-ministry-report-jul26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
 2026-08,port_to_cfs_transit,2.9,hours,OBSERVED_PUBLIC,2026-12-15,42,https://nldsl.in/Uploads/image/499imguf_LDBAnalytics-MinistryReport-Aug26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
+2026-09,port_to_cfs_transit,3.2,hours,OBSERVED_PUBLIC,2026-12-17,42,https://nldsl.in/Uploads/image/513imguf_LDBAnalytics-MinistryReport-Sep26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
+2026-10,port_to_cfs_transit,3.1,hours,OBSERVED_PUBLIC,2026-12-17,42,https://nldsl.in/Uploads/image/518imguf_LDBAnalytics-MinistryReport-Oct26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
+2026-11,port_to_cfs_transit,2.9,hours,OBSERVED_PUBLIC,2026-12-17,42,https://nldsl.in/Uploads/image/519imguf_LDBAnalytics-MinistryReport-Nov26.pdf,JNPA import lifecycle port-to-CFS transit aggregate
